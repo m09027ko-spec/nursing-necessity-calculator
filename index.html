@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>重症度・看護必要度 計算ツール（令和6年改定版）</title>
+<style>
+/* ===== リセット・基本 ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, 'Yu Gothic', Arial, sans-serif;
+  background: #e8ecf0;
+  color: #1a2533;
+  min-height: 100vh;
+  padding: 16px;
+}
+
+/* ===== レイアウト ===== */
+.app-wrapper {
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+/* ===== ヘッダー ===== */
+.app-header {
+  background: linear-gradient(135deg, #0d3b66, #1a5a9a);
+  color: #fff;
+  border-radius: 8px 8px 0 0;
+  padding: 18px 24px 14px;
+  border-bottom: 3px solid #f0a500;
+}
+.app-header .system-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: #a8c8f0;
+  margin-bottom: 4px;
+}
+.app-header h1 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.app-header .subtitle {
+  font-size: 0.8rem;
+  color: #c8ddf0;
+  margin-top: 4px;
+}
+
+/* ===== メインカード ===== */
+.main-card {
+  background: #fff;
+  border: 1px solid #c8d4e0;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  padding: 20px 24px 28px;
+}
+
+/* ===== セクションヘッダー ===== */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #1a5a9a;
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 4px;
+  margin: 20px 0 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.section-header:first-of-type { margin-top: 4px; }
+.section-badge {
+  background: #f0a500;
+  color: #1a2533;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.section-note {
+  font-size: 0.72rem;
+  color: #a8c8f0;
+  font-weight: 400;
+  margin-left: auto;
+}
+
+/* ===== 評価項目テーブル ===== */
+.eval-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.eval-table thead tr {
+  background: #f0f4f8;
+  border-bottom: 2px solid #c0cfe0;
+}
+.eval-table th {
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 0.78rem;
+  color: #4a6080;
+  font-weight: 600;
+}
+.eval-table th.col-score { text-align: center; white-space: nowrap; }
+.eval-table th.col-input { text-align: center; }
+.eval-table tbody tr {
+  border-bottom: 1px solid #e4ecf4;
+  transition: background 0.1s;
+}
+.eval-table tbody tr:hover { background: #f5f9ff; }
+.eval-table td { padding: 8px 10px; vertical-align: middle; }
+.eval-table td.col-score { text-align: center; }
+.eval-table td.col-input { text-align: center; }
+
+/* ===== 項目名 + ツールチップ ===== */
+.item-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.item-name { line-height: 1.4; }
+.days-badge {
+  font-size: 0.72rem;
+  color: #5a7a9a;
+  white-space: nowrap;
+}
+
+/* ===== ツールチップ ===== */
+.tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.tooltip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  background: #5a8fc0;
+  color: #fff;
+  border-radius: 50%;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: help;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tooltip-icon:hover { background: #0d3b66; }
+.tooltip-box {
+  display: none;
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 100;
+  background: #1a2533;
+  color: #e8f0f8;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  padding: 10px 13px;
+  border-radius: 5px;
+  width: 280px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  pointer-events: none;
+}
+.tooltip-box::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 6px solid transparent;
+  border-right-color: #1a2533;
+}
+.tooltip-wrap:hover .tooltip-box,
+.tooltip-wrap.active .tooltip-box { display: block; }
+/* 画面右端対策 */
+@media (max-width: 600px) {
+  .tooltip-box {
+    left: auto;
+    right: 24px;
+    top: calc(100% + 8px);
+    transform: none;
+    width: 220px;
+  }
+  .tooltip-box::before {
+    right: auto;
+    left: 12px;
+    top: auto;
+    bottom: 100%;
+    transform: none;
+    border-right-color: transparent;
+    border-bottom-color: #1a2533;
+  }
+}
+
+/* ===== スコアバッジ ===== */
+.score-badge {
+  display: inline-block;
+  min-width: 42px;
+  padding: 3px 7px;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+.score-badge.s1 { background: #e0f0d8; color: #2a6020; border: 1px solid #b0d8a0; }
+.score-badge.s2 { background: #fff0c8; color: #7a5000; border: 1px solid #e8d080; }
+.score-badge.s3 { background: #fde0d0; color: #802010; border: 1px solid #f0b090; }
+
+/* ===== チェックボックス ===== */
+.eval-checkbox {
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+  accent-color: #1a5a9a;
+}
+
+/* ===== セレクトボックス ===== */
+.eval-select {
+  padding: 5px 8px;
+  border: 1px solid #b0c4d8;
+  border-radius: 4px;
+  background: #f8fbff;
+  font-size: 0.85rem;
+  color: #1a2533;
+  cursor: pointer;
+  min-width: 70px;
+  appearance: auto;
+}
+.eval-select:focus { outline: 2px solid #1a5a9a; border-color: #1a5a9a; }
+
+/* ===== A項目・専門的処置セレクト ===== */
+.a-special-row td { padding: 10px; }
+.a-special-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.a-special-select {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid #b0c4d8;
+  border-radius: 4px;
+  background: #f8fbff;
+  font-size: 0.85rem;
+  color: #1a2533;
+  cursor: pointer;
+}
+.a-special-select:focus { outline: 2px solid #1a5a9a; }
+
+/* ===== 結果エリア ===== */
+.result-section {
+  margin-top: 24px;
+  border: 2px solid #1a5a9a;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.result-header {
+  background: #1a5a9a;
+  color: #fff;
+  padding: 10px 18px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.result-body { padding: 16px 20px; background: #f8fbff; }
+
+.score-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.score-card {
+  flex: 1;
+  min-width: 80px;
+  background: #fff;
+  border: 1px solid #c0d4e8;
+  border-radius: 6px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.score-card .label {
+  font-size: 0.75rem;
+  color: #5a7a9a;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.score-card .value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #0d3b66;
+  line-height: 1;
+}
+.score-card .unit { font-size: 0.8rem; color: #4a6080; }
+.score-card.active-a { border-color: #1a5a9a; background: #e8f0fa; }
+.score-card.active-b { border-color: #2a8060; background: #e8f6f0; }
+.score-card.active-c { border-color: #a05010; background: #fef4e8; }
+
+.verdict-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+  border: 2px solid #c0d4e8;
+  background: #fff;
+  transition: all 0.2s;
+}
+.verdict-box.applicable {
+  border-color: #1a8a40;
+  background: #e8f8ee;
+}
+.verdict-box.not-applicable {
+  border-color: #c0c8d0;
+  background: #f4f6f8;
+}
+.verdict-icon {
+  font-size: 1.8rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.verdict-text .main-verdict {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.verdict-box.applicable .main-verdict { color: #0d6030; }
+.verdict-box.not-applicable .main-verdict { color: #5a6a7a; }
+.verdict-text .met-condition {
+  font-size: 0.8rem;
+  color: #4a8060;
+  margin-top: 3px;
+}
+
+.criteria-note {
+  font-size: 0.78rem;
+  color: #5a7a9a;
+  line-height: 1.6;
+  padding: 10px 14px;
+  background: #f0f4f8;
+  border-radius: 5px;
+  margin-bottom: 14px;
+}
+.criteria-note strong { color: #1a2533; }
+
+.condition-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.condition-pill {
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid #c0cfe0;
+  color: #4a6080;
+  background: #f4f8fc;
+}
+.condition-pill.met {
+  background: #d0f0dc;
+  border-color: #60b080;
+  color: #0d5030;
+  font-weight: 700;
+}
+
+/* ===== コピーボタン ===== */
+.copy-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: #1a5a9a;
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  width: 100%;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.copy-btn:hover { background: #0d3b66; }
+.copy-btn:active { transform: scale(0.98); }
+.copy-btn.copied {
+  background: #2a8a40;
+}
+.copy-btn svg { flex-shrink: 0; }
+
+/* ===== リセットボタン ===== */
+.reset-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: transparent;
+  color: #5a7a9a;
+  border: 1px solid #b0c4d8;
+  border-radius: 5px;
+  font-size: 0.83rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-top: 10px;
+  width: 100%;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.reset-btn:hover { background: #f0f4f8; color: #1a2533; border-color: #8aa4c0; }
+
+/* ===== フッター ===== */
+.app-footer {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 0.72rem;
+  color: #7a9ab8;
+  padding: 8px;
+}
+
+/* ===== レスポンシブ ===== */
+@media (max-width: 600px) {
+  body { padding: 8px; }
+  .main-card { padding: 14px 12px 22px; }
+  .eval-table { font-size: 0.82rem; }
+  .eval-table th, .eval-table td { padding: 6px 6px; }
+  .eval-select { min-width: 56px; font-size: 0.8rem; }
+  .eval-checkbox { width: 26px; height: 26px; }
+  .score-card .value { font-size: 1.5rem; }
+  .section-header { font-size: 0.83rem; }
+  .a-special-select { font-size: 0.8rem; }
+}
+</style>
+</head>
+<body>
+<div class="app-wrapper">
+
+  <!-- ヘッダー -->
+  <header class="app-header">
+    <div class="system-label">看護必要度 アセスメント支援システム</div>
+    <h1>重症度、医療・看護必要度 計算ツール</h1>
+    <div class="subtitle">一般病棟用・加算1 / 令和6年（2024年）診療報酬改定対応版</div>
+  </header>
+
+  <!-- メインカード -->
+  <div class="main-card">
+
+    <!-- ===== A項目 ===== -->
+    <div class="section-header">
+      <span class="section-badge">A項目</span>
+      モニタリング及び処置等
+    </div>
+    <table class="eval-table">
+      <thead>
+        <tr>
+          <th>評価項目</th>
+          <th class="col-score">配点</th>
+          <th class="col-input">実施</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 1 -->
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">創傷処置<small>（褥瘡の処置を除く）</small></span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>創傷処置（褥瘡除く）</strong><br>
+                  皮膚損傷部位への消毒・洗浄・ドレッシング材の交換・縫合創の処置等。褥瘡に対する処置は含まない。手術創の処置も対象。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">1点</span></td>
+          <td class="col-input"><input type="checkbox" class="a-item eval-checkbox" value="1" id="a1"></td>
+        </tr>
+        <!-- 2 -->
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">呼吸ケア<small>（喀痰吸引のみを除く）</small></span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>呼吸ケア</strong><br>
+                  人工呼吸器の管理・設定変更、酸素療法の管理（鼻カニューラ等）、ネブライザーの使用、気管内吸引（喀痰吸引のみの場合は除く）等が対象。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">1点</span></td>
+          <td class="col-input"><input type="checkbox" class="a-item eval-checkbox" value="1" id="a2"></td>
+        </tr>
+        <!-- 3 -->
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">注射薬剤3種類以上の管理</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>注射薬剤3種類以上の管理</strong><br>
+                  点滴・静脈注射・筋肉注射等により投与している薬剤が3種類以上ある場合。混注した場合は混注前の種類で数える。生理食塩水・ブドウ糖液（溶解用）は種類に含めない。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">1点</span></td>
+          <td class="col-input"><input type="checkbox" class="a-item eval-checkbox" value="1" id="a3"></td>
+        </tr>
+        <!-- 4 -->
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">シリンジポンプの管理</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>シリンジポンプの管理</strong><br>
+                  シリンジポンプを用いて持続的・間歇的に薬剤を静脈内投与している状態。CVポート等を用いた在宅自己注射の患者が入院した場合も、施設管理している場合は対象となる。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">1点</span></td>
+          <td class="col-input"><input type="checkbox" class="a-item eval-checkbox" value="1" id="a4"></td>
+        </tr>
+        <!-- 5 -->
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">輸血や血液製剤の管理</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>輸血や血液製剤の管理</strong><br>
+                  赤血球濃厚液、新鮮凍結血漿、血小板濃厚液、アルブミン製剤等の血液製剤の輸注管理。輸血開始から完了まで（副作用観察含む）が評価対象。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s2">2点</span></td>
+          <td class="col-input"><input type="checkbox" class="a-item eval-checkbox" value="2" id="a5"></td>
+        </tr>
+        <!-- 6 専門的な治療・処置 -->
+        <tr class="a-special-row">
+          <td colspan="3">
+            <div class="a-special-wrap">
+              <div class="item-name-cell" style="flex-shrink:0; min-width:120px;">
+                <span class="item-name">専門的な治療・処置</span>
+                <div class="tooltip-wrap">
+                  <span class="tooltip-icon">?</span>
+                  <div class="tooltip-box">
+                    <strong>専門的な治療・処置（2点）例</strong><br>
+                    悪性腫瘍剤（内服）、麻薬（内服・貼付・坐剤）、放射線治療、免疫抑制剤、昇圧剤（内服）等<br><br>
+                    <strong>専門的な治療・処置（3点）例</strong><br>
+                    抗悪性腫瘍剤（注射）、麻薬（注射）、昇圧剤（注射）、抗不整脈薬（注射）、体外循環、持続的血液透析、人工呼吸器使用等
+                  </div>
+                </div>
+              </div>
+              <select id="a-special" class="a-special-select">
+                <option value="0">なし（0点）</option>
+                <option value="2">2点：悪性腫瘍剤(内服)・麻薬(内服等)・放射線・免疫抑制剤 等</option>
+                <option value="3">3点：抗悪性腫瘍剤(注射)・麻薬(注射)・昇圧剤(注射)・人工呼吸器 等</option>
+              </select>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ===== B項目 ===== -->
+    <div class="section-header">
+      <span class="section-badge">B項目</span>
+      患者の状況等
+    </div>
+    <table class="eval-table">
+      <thead>
+        <tr>
+          <th>評価項目</th>
+          <th class="col-score">配点</th>
+          <th class="col-input" style="min-width:80px;">評価</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">寝返り</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>寝返り</strong><br>
+                  <b>0点</b>：自力で可能<br>
+                  <b>1点</b>：何かにつかまれば可能<br>
+                  <b>2点</b>：できない<br><br>
+                  寝た状態で体の向きを変える動作を評価。ベッド柵や手すりにつかまって自力でできる場合は1点。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s2">0〜2点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b1">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+              <option value="2">2点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">起き上がり</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>起き上がり</strong><br>
+                  <b>0点</b>：自力で可能<br>
+                  <b>1点</b>：できない（介助が必要）<br><br>
+                  臥床状態から上体を起こす動作。ベッドの背上げ機能を使った場合は自力として評価しない。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">0〜1点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b2">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">移乗</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>移乗</strong><br>
+                  <b>0点</b>：介助なし（自立）<br>
+                  <b>1点</b>：一部介助<br>
+                  <b>2点</b>：全介助<br><br>
+                  ベッドから車椅子・ストレッチャー等への移乗動作を評価。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s2">0〜2点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b3">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+              <option value="2">2点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">口腔清潔</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>口腔清潔</strong><br>
+                  <b>0点</b>：介助なし（自立）<br>
+                  <b>1点</b>：介助が必要<br><br>
+                  歯磨き・うがい・義歯の清潔保持等の口腔ケア動作を評価。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">0〜1点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b4">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">食事摂取</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>食事摂取</strong><br>
+                  <b>0点</b>：介助なし（自立）<br>
+                  <b>1点</b>：一部介助<br>
+                  <b>2点</b>：全介助<br><br>
+                  経口・経管いずれの食事摂取動作も評価対象。配膳・下膳は評価に含めない。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s2">0〜2点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b5">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+              <option value="2">2点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">衣服の着脱</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>衣服の着脱</strong><br>
+                  <b>0点</b>：介助なし（自立）<br>
+                  <b>1点</b>：一部介助<br>
+                  <b>2点</b>：全介助<br><br>
+                  上衣・下衣・靴下等の着脱動作を評価。ボタンのみ介助の場合は一部介助（1点）。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s2">0〜2点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b6">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+              <option value="2">2点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">診療・療養上の指示が通じる</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>診療・療養上の指示が通じる</strong><br>
+                  <b>0点</b>：指示が通じない<br>
+                  <b>1点</b>：指示が通じる<br><br>
+                  医師・看護師等の指示に対して、適切な行動がとれるかを評価。認知症・せん妄・意識障害等で指示が通じない場合は0点。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">0〜1点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b7">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">危険行動</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">
+                  <strong>危険行動</strong><br>
+                  <b>0点</b>：危険行動なし<br>
+                  <b>1点</b>：危険行動あり<br><br>
+                  過去1週間以内に、治療・検査上の安全確保を妨げる行動（転倒・転落・点滴自己抜去・暴力行為等）があった場合に1点。
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="score-badge s1">0〜1点</span></td>
+          <td class="col-input">
+            <select class="b-item eval-select" id="b8">
+              <option value="0">0点</option>
+              <option value="1">1点</option>
+            </select>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ===== C項目 ===== -->
+    <div class="section-header">
+      <span class="section-badge">C項目</span>
+      手術等の医学的状況
+      <span class="section-note">※対象日数以内の場合のみチェック</span>
+    </div>
+    <table class="eval-table">
+      <thead>
+        <tr>
+          <th>評価項目</th>
+          <th class="col-score">対象日数</th>
+          <th class="col-input">該当</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">開頭手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">開頭を要する手術（脳腫瘍摘出、脳出血除去、脳動脈瘤クリッピング等）の術後11日間以内が対象。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">11日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c1"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">開胸手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">胸部を切開して行う手術（食道切除・肺切除・心臓手術等）の術後9日間以内が対象。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">9日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c2"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">開腹手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">腹部を切開して行う手術（胃切除・大腸切除・肝切除等）の術後6日間以内が対象。腹腔鏡手術は別区分。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">6日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c3"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">骨の手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">骨折の観血的整復固定術・人工関節置換術・脊椎固定術等の術後10日間以内が対象。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">10日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c4"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">全身麻酔・脊椎麻酔の手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">全身麻酔または脊椎麻酔（腰椎麻酔）を用いて行った手術の術後5日間以内。上記の開頭・開胸・開腹・骨・腹腔鏡手術等と重複する場合は上位の日数で評価。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">5日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c5"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">胸腔鏡・腹腔鏡手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">胸腔鏡または腹腔鏡を用いたMIS（低侵襲手術）の術後4日間以内が対象。ロボット支援下手術も含む。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">4日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c6"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">救命等に係る内科的治療</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">急性心筋梗塞へのt-PA・PCI、脳梗塞へのt-PA投与、急性呼吸不全・心不全等への救命的内科的治療後4日間以内。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">4日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c7"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">別に定める検査</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">造影剤を使用したCT・MRI・血管造影検査等、厚生労働大臣が別に定める検査の実施後2日間以内が対象。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">2日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c8"></td>
+        </tr>
+        <tr>
+          <td>
+            <div class="item-name-cell">
+              <span class="item-name">別に定める手術</span>
+              <div class="tooltip-wrap">
+                <span class="tooltip-icon">?</span>
+                <div class="tooltip-box">厚生労働大臣が別に定める手術（関節鏡下手術・内視鏡下手術等の低侵襲手術を含む）の術後5日間以内が対象。</div>
+              </div>
+            </div>
+          </td>
+          <td class="col-score"><span class="days-badge">5日間</span></td>
+          <td class="col-input"><input type="checkbox" class="c-item eval-checkbox" value="1" id="c9"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ===== 結果エリア ===== -->
+    <div class="result-section" id="resultSection">
+      <div class="result-header">▍ 判定結果</div>
+      <div class="result-body">
+
+        <!-- スコアカード -->
+        <div class="score-row">
+          <div class="score-card" id="cardA">
+            <div class="label">A得点</div>
+            <div class="value"><span id="score-a">0</span></div>
+            <div class="unit">点</div>
+          </div>
+          <div class="score-card" id="cardB">
+            <div class="label">B得点</div>
+            <div class="value"><span id="score-b">0</span></div>
+            <div class="unit">点</div>
+          </div>
+          <div class="score-card" id="cardC">
+            <div class="label">C得点</div>
+            <div class="value"><span id="score-c">0</span></div>
+            <div class="unit">点</div>
+          </div>
+        </div>
+
+        <!-- 充足条件ピル -->
+        <div class="condition-pills">
+          <span class="condition-pill" id="pill1">①A≥3点</span>
+          <span class="condition-pill" id="pill2">②C≥1点</span>
+          <span class="condition-pill" id="pill3">③A≥2点かつB≥3点</span>
+        </div>
+
+        <!-- 判定ボックス -->
+        <div class="verdict-box not-applicable" id="verdictBox">
+          <div class="verdict-icon" id="verdictIcon">—</div>
+          <div class="verdict-text">
+            <div class="main-verdict" id="verdictMain">該当しません</div>
+            <div class="met-condition" id="verdictSub"></div>
+          </div>
+        </div>
+
+        <!-- 基準メモ -->
+        <div class="criteria-note">
+          <strong>【加算1 該当基準】</strong>
+          下記①〜③のいずれか1つ以上を満たすこと<br>
+          ① A得点が<strong>3点以上</strong>　② C得点が<strong>1点以上</strong>　③ A得点が<strong>2点以上</strong>かつB得点が<strong>3点以上</strong>
+        </div>
+
+        <!-- コピーボタン -->
+        <button class="copy-btn" id="copyBtn" onclick="copyResult()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span id="copyBtnText">判定結果をカルテ用にコピー</span>
+        </button>
+
+        <!-- リセットボタン -->
+        <button class="reset-btn" onclick="resetAll()">
+          ↺ すべてリセット
+        </button>
+
+      </div>
+    </div><!-- /result-section -->
+  </div><!-- /main-card -->
+
+  <div class="app-footer">
+    令和6年診療報酬改定対応 ／ 本ツールの判定結果は参考値です。最終判断は各施設の基準に従ってください。
+  </div>
+</div><!-- /app-wrapper -->
+
+<script>
+// ===== 計算 =====
+function calculateScore() {
+  let scoreA = 0, scoreB = 0, scoreC = 0;
+
+  document.querySelectorAll('.a-item:checked').forEach(el => {
+    scoreA += parseInt(el.value);
+  });
+  scoreA += parseInt(document.getElementById('a-special').value);
+
+  document.querySelectorAll('.b-item').forEach(el => {
+    scoreB += parseInt(el.value);
+  });
+
+  document.querySelectorAll('.c-item:checked').forEach(el => {
+    scoreC += parseInt(el.value);
+  });
+
+  // 表示更新
+  document.getElementById('score-a').textContent = scoreA;
+  document.getElementById('score-b').textContent = scoreB;
+  document.getElementById('score-c').textContent = scoreC;
+
+  // スコアカードのハイライト
+  document.getElementById('cardA').className = 'score-card' + (scoreA > 0 ? ' active-a' : '');
+  document.getElementById('cardB').className = 'score-card' + (scoreB > 0 ? ' active-b' : '');
+  document.getElementById('cardC').className = 'score-card' + (scoreC > 0 ? ' active-c' : '');
+
+  // 条件判定
+  const cond1 = scoreA >= 3;
+  const cond2 = scoreC >= 1;
+  const cond3 = scoreA >= 2 && scoreB >= 3;
+  const applicable = cond1 || cond2 || cond3;
+
+  // ピル更新
+  document.getElementById('pill1').className = 'condition-pill' + (cond1 ? ' met' : '');
+  document.getElementById('pill2').className = 'condition-pill' + (cond2 ? ' met' : '');
+  document.getElementById('pill3').className = 'condition-pill' + (cond3 ? ' met' : '');
+
+  // 判定ボックス
+  const box = document.getElementById('verdictBox');
+  const icon = document.getElementById('verdictIcon');
+  const main = document.getElementById('verdictMain');
+  const sub  = document.getElementById('verdictSub');
+
+  if (applicable) {
+    box.className = 'verdict-box applicable';
+    icon.textContent = '✔';
+    main.textContent = '該当患者です';
+    const metConds = [];
+    if (cond1) metConds.push('①A≥3点');
+    if (cond2) metConds.push('②C≥1点');
+    if (cond3) metConds.push('③A≥2点かつB≥3点');
+    sub.textContent = '充足条件：' + metConds.join('、');
+  } else {
+    box.className = 'verdict-box not-applicable';
+    icon.textContent = '—';
+    main.textContent = '該当しません';
+    sub.textContent = '';
+  }
+}
+
+// ===== コピー =====
+function copyResult() {
+  const scoreA = document.getElementById('score-a').textContent;
+  const scoreB = document.getElementById('score-b').textContent;
+  const scoreC = document.getElementById('score-c').textContent;
+  const verdict = document.getElementById('verdictMain').textContent;
+  const metCond = document.getElementById('verdictSub').textContent;
+
+  const now = new Date();
+  const dateStr = now.getFullYear() + '/' +
+    String(now.getMonth()+1).padStart(2,'0') + '/' +
+    String(now.getDate()).padStart(2,'0');
+
+  let text = `【看護必要度 判定結果】${dateStr}\n`;
+  text += `A得点：${scoreA}点　B得点：${scoreB}点　C得点：${scoreC}点\n`;
+  text += `判定：${verdict}`;
+  if (metCond) text += `　（${metCond}）`;
+  text += `\n（令和6年改定・一般病棟加算1基準）`;
+
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copyBtn');
+    const btnText = document.getElementById('copyBtnText');
+    btn.classList.add('copied');
+    btnText.textContent = 'コピーしました！';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btnText.textContent = '判定結果をカルテ用にコピー';
+    }, 2000);
+  }).catch(() => {
+    // フォールバック
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    const btnText = document.getElementById('copyBtnText');
+    btnText.textContent = 'コピーしました！';
+    setTimeout(() => { btnText.textContent = '判定結果をカルテ用にコピー'; }, 2000);
+  });
+}
+
+// ===== リセット =====
+function resetAll() {
+  document.querySelectorAll('.a-item').forEach(el => el.checked = false);
+  document.getElementById('a-special').value = '0';
+  document.querySelectorAll('.b-item').forEach(el => el.value = '0');
+  document.querySelectorAll('.c-item').forEach(el => el.checked = false);
+  calculateScore();
+}
+
+// ===== ツールチップ（タッチ対応） =====
+document.querySelectorAll('.tooltip-icon').forEach(icon => {
+  icon.addEventListener('click', function(e) {
+    e.stopPropagation();
+    const wrap = this.closest('.tooltip-wrap');
+    const isActive = wrap.classList.contains('active');
+    document.querySelectorAll('.tooltip-wrap.active').forEach(w => w.classList.remove('active'));
+    if (!isActive) wrap.classList.add('active');
+  });
+});
+document.addEventListener('click', () => {
+  document.querySelectorAll('.tooltip-wrap.active').forEach(w => w.classList.remove('active'));
+});
+
+// ===== イベント登録 =====
+document.querySelectorAll('input, select').forEach(el => {
+  el.addEventListener('change', calculateScore);
+});
+
+// 初期計算
+calculateScore();
+</script>
+</body>
+</html>
